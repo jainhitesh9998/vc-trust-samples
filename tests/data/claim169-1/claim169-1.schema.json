@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:io.mosip.certify:profile:claim169-1:schema",
+  "title": "claim169-1: national-ID claims using the MOSIP Claim 169 vocabulary (SD-JWT VC)",
+  "description": "Validates the JSON object an SD-JWT VC payload becomes after its disclosures are processed (RFC 9901 section 7.1; _sd and _sd_alg removed). Written by hand from MOSIP '169 - QR Code Specifications' 1.2.1 (5 May 2026), section 3.1, and draft-ietf-oauth-sd-jwt-vc-28 section 2.2.2.3; never generated from Java. Claim names follow the canonical decode schema of the reference decoder claim169 0.3.0 (idpass/claim-169). Rules marked 'profile rule' restrict Claim 169, whose section 3.1 makes every field optional. Claim 169 keys 16 'Binary Image' and 17 'Binary Image Format' ('Deprecated - Use Object #62 instead' in 1.2.1) are not in the profile (owner decision 2026-12-07, N-01 finding F-N01-1 (b)), so additionalProperties false refuses them like any other unknown claim. Patterns, not 'format' or 'contentEncoding', carry each check, because the 2020-12 format and content vocabularies are annotations unless a validator opts in.",
+  "type": "object",
+  "allOf": [
+    { "$ref": "#/$defs/envelope" },
+    { "$ref": "#/$defs/claim169-1-claims" }
+  ],
+  "properties": {
+    "iss": true, "sub": true, "iat": true, "nbf": true, "exp": true,
+    "vct": true, "vct#integrity": true, "cnf": true, "status": true,
+    "id": true, "version": true, "language": true, "fullName": true,
+    "firstName": true, "middleName": true, "lastName": true,
+    "dateOfBirth": true, "gender": true, "address": true, "email": true,
+    "phone": true, "nationality": true, "maritalStatus": true,
+    "guardian": true,
+    "secondaryFullName": true, "secondaryLanguage": true,
+    "locationCode": true, "legalStatus": true, "countryOfIssuance": true,
+    "face": true, "issuingAuthority": true
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "envelope": {
+      "description": "SD-JWT VC registered claims (draft-ietf-oauth-sd-jwt-vc-28 section 2.2.2.3). Only vct is REQUIRED there. cnf.jwk is opt-in (D-N14), so cnf is typed but not required.",
+      "type": "object",
+      "required": ["vct"],
+      "properties": {
+        "iss": { "type": "string", "minLength": 1 },
+        "sub": { "type": "string" },
+        "iat": { "type": "integer" },
+        "nbf": { "type": "integer" },
+        "exp": { "type": "integer" },
+        "vct": { "type": "string", "minLength": 1 },
+        "vct#integrity": {
+          "description": "W3C SRI integrity metadata (draft -28 section 6).",
+          "type": "string",
+          "pattern": "^sha(256|384|512)-[A-Za-z0-9+/]+={0,2}( sha(256|384|512)-[A-Za-z0-9+/]+={0,2})*$"
+        },
+        "cnf": { "type": "object", "minProperties": 1 },
+        "status": { "type": "object" }
+      }
+    },
+    "claim169-1-claims": {
+      "type": "object",
+      "required": ["id", "language", "fullName", "dateOfBirth", "countryOfIssuance", "face", "issuingAuthority"],
+      "properties": {
+        "id": { "description": "Claim 169 key 1 'ID': Unique ID to indicate the PII data.", "$ref": "#/$defs/nonEmptyString" },
+        "version": { "description": "Claim 169 key 2 'Version': Version of the ID data.", "$ref": "#/$defs/nonEmptyString" },
+        "language": { "description": "Claim 169 key 3 'Language': three-letter ISO 639-3 code.", "$ref": "#/$defs/iso639-3" },
+        "fullName": { "description": "Claim 169 key 4 'Full Name'.", "$ref": "#/$defs/nonEmptyString" },
+        "firstName": { "description": "Claim 169 key 5 'First Name'.", "$ref": "#/$defs/nonEmptyString" },
+        "middleName": { "description": "Claim 169 key 6 'Middle Name'.", "$ref": "#/$defs/nonEmptyString" },
+        "lastName": { "description": "Claim 169 key 7 'Last Name'.", "$ref": "#/$defs/nonEmptyString" },
+        "dateOfBirth": {
+          "description": "Claim 169 key 8 'Date of Birth' (YYYYMMDD in the QR). The credential carries an RFC 3339 full-date (profile rule, D-N29). Calendar validity is asserted only by validators that enable format assertion; 'not in the future' is the formatter's check (N-08a).",
+          "type": "string",
+          "format": "date",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+        },
+        "gender": { "description": "Claim 169 key 9 'Gender': 1 Male, 2 Female, 3 Others.", "type": "integer", "enum": [1, 2, 3] },
+        "address": { "description": "Claim 169 key 10 'Address': separator character \\n.", "$ref": "#/$defs/nonEmptyString" },
+        "email": { "description": "Claim 169 key 11 'Email ID' (no format in Claim 169).", "$ref": "#/$defs/nonEmptyString" },
+        "phone": {
+          "description": "Claim 169 key 12 'Phone Number': E.123 international notation (plus sign, country code, digit groups separated by single spaces).",
+          "type": "string",
+          "pattern": "^[+][1-9][0-9]*( [0-9]+)*$"
+        },
+        "nationality": { "description": "Claim 169 key 13 'Nationality': Claim 169 allows two- or three-letter ISO 3166 codes; the profile takes ISO 3166-1 alpha-2 (profile rule, D-N29).", "$ref": "#/$defs/iso3166-alpha2" },
+        "maritalStatus": { "description": "Claim 169 key 14 'Marital Status': 1 Unmarried, 2 Married, 3 Divorced.", "type": "integer", "enum": [1, 2, 3] },
+        "guardian": { "description": "Claim 169 key 15 'Guardian': name or id of the guardian.", "$ref": "#/$defs/nonEmptyString" },
+        "secondaryFullName": { "description": "Claim 169 key 19 'Full Name - Secondary Language'.", "$ref": "#/$defs/nonEmptyString" },
+        "secondaryLanguage": { "description": "Claim 169 key 20 'Secondary Language': three-letter ISO 639-3 code.", "$ref": "#/$defs/iso639-3" },
+        "locationCode": { "description": "Claim 169 key 21 'Location Code': Geo Location/Code (no format in Claim 169).", "$ref": "#/$defs/nonEmptyString" },
+        "legalStatus": { "description": "Claim 169 key 22 'Legal Status': Legal Status of the identity (no code set in Claim 169).", "$ref": "#/$defs/nonEmptyString" },
+        "countryOfIssuance": { "description": "Claim 169 key 23 'Country of Issuance' (no format in Claim 169); ISO 3166-1 alpha-2 (profile rule, D-N29).", "$ref": "#/$defs/iso3166-alpha2" },
+        "face": {
+          "description": "Claim 169 key 62 'Face', type [Biometrics]. The profile accepts Data format 0 (Image) with Image sub-format 1 (JPEG) only (profile rule, D-N12).",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/faceEntry" }
+        },
+        "issuingAuthority": { "description": "Not Claim 169: document metadata (doc 21 section 2.3.1).", "$ref": "#/$defs/nonEmptyString" }
+      },
+      "dependentRequired": {
+        "secondaryFullName": ["secondaryLanguage"]
+      }
+    },
+    "faceEntry": {
+      "type": "object",
+      "required": ["data", "format", "subFormat"],
+      "properties": {
+        "data": { "description": "Biometrics sub-key 0 'Data'.", "$ref": "#/$defs/base64Jpeg" },
+        "format": { "description": "Biometrics sub-key 1 'Data format': 0 Image.", "const": 0 },
+        "subFormat": { "description": "Biometrics sub-key 2 'Data sub format': Image 1 JPEG.", "const": 1 },
+        "issuer": { "description": "Biometrics sub-key 3 'Data issuer'.", "$ref": "#/$defs/nonEmptyString" }
+      },
+      "additionalProperties": false
+    },
+    "nonEmptyString": { "type": "string", "minLength": 1 },
+    "iso639-3": { "type": "string", "pattern": "^[a-z]{3}$" },
+    "iso3166-alpha2": { "type": "string", "pattern": "^[A-Z]{2}$" },
+    "base64Jpeg": {
+      "description": "Standard padded base64 (RFC 4648 section 4); base64url and unpadded forms are refused. Whether the bytes are a JPEG is the formatter's check (portraitIsAJpeg, N-08a and N-09).",
+      "type": "string",
+      "minLength": 4,
+      "contentEncoding": "base64",
+      "contentMediaType": "image/jpeg",
+      "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"
+    }
+  }
+}

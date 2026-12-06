@@ -1,0 +1,213 @@
+name: leak scan
+
+# The mechanical half of invariant I3: nothing secret is ever committed, and
+# nothing in the tree is a key store, a private key or a key-store secret.
+#
+# The local hooks are opt-in and `--no-verify` skips them, so this workflow
+# scans every commit the push (or pull request) adds, not only the tip: a key
+# committed and deleted in the next commit is still published in history.  A
+# pushed tag's message, and every tag object it chains through, is scanned
+# too, and a tag that names a blob or a tree is refused.  A vendor-manifest
+# listing counts only once it is published (README, D-S01-1): from what Pages
+# last deployed alone, for every ref and every pull request, as in the Pages
+# build itself (D-S01-10).
+#
+# GitHub creates no push event for tags when more than three are pushed at
+# once (and none for a push that asks to skip CI), so sweep.yml scans every
+# ref the repository has, daily and by hand.  It is a workflow of its own
+# because GitHub disables a public repository's scheduled workflows after 60
+# days without activity, and a disabled workflow runs on no event at all: this
+# one, which has no schedule, keeps scanning every push (README, "CI").
+#
+# Every action is pinned by full commit SHA; gitleaks is an exact release
+# binary verified by sha256 (tools/ci/install-gitleaks.sh); Python packages are
+# installed from a hash-pinned requirements file, wheels only.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  deployed:
+    # On every event: the only job that reads workflow runs and deployments.
+    # It runs one script, tools/ci/pages-deployed.py as checked out from main
+    # (whatever ref or pull request triggered the run), never the pushed or
+    # proposed code, and no test.
+    name: the commit Pages last deployed
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    outputs:
+      deployed: ${{ steps.deployed.outputs.deployed }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: The commit Pages last deployed
+        id: deployed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          deployed=$(python3 tools/ci/pages-deployed.py)
+          echo "last deployed: ${deployed:-nothing}"
+          echo "deployed=$deployed" >> "$GITHUB_OUTPUT"
+
+  leakscan:
+    name: leak scan and unit tests
+    needs: deployed
+    # Runs when `deployed` failed too: DEPLOYED is then empty and nothing is
+    # approved, which only refuses more.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the commit with its full history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the leak guard's dependencies (hash-pinned wheels)
+        run: python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/requirements.txt
+
+      - name: Work out the range of commits to scan
+        id: range
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          DEPLOYED: ${{ needs.deployed.outputs.deployed }}
+        run: |
+          set -eu
+          range=$(sh tools/ci/push-range.sh)
+          approved=$(sh tools/ci/push-range.sh --approved-from | tr '\n' ' ')
+          echo "scanning $range; vendor listings approved from: ${approved:-nothing}"
+          echo "range=$range" >> "$GITHUB_OUTPUT"
+          echo "approved=$approved" >> "$GITHUB_OUTPUT"
+
+      - name: gitleaks, every commit in the range and the checked-out tree
+        env:
+          RANGE: ${{ steps.range.outputs.range }}
+        run: |
+          set -eu
+          sh tools/ci/install-gitleaks.sh "$RUNNER_TEMP"
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --verbose --log-opts="$RANGE" .
+          "$RUNNER_TEMP/gitleaks" dir --no-banner --redact --verbose .
+
+      - name: Leak scan, every commit in the range, and a pushed tag's chain
+        env:
+          RANGE: ${{ steps.range.outputs.range }}
+          APPROVED: ${{ steps.range.outputs.approved }}
+          REF: ${{ github.ref }}
+          AFTER: ${{ github.event.after }}
+          DELETED: ${{ github.event.deleted }}
+        run: |
+          set -eu
+          set -- --approved-only
+          for rev in $APPROVED; do
+              set -- "$@" --approved-from "$rev"
+          done
+          python tools/leakscan.py --range "$RANGE" "$@"
+          case "$REF" in
+              refs/tags/*)
+                  # A push that deletes the tag sends no object: after is
+                  # all zeros and the event says deleted.
+                  deleted=no
+                  if [ "${DELETED:-}" = true ]; then
+                      deleted=yes
+                  fi
+                  case "$AFTER" in
+                      "" | *[!0]*) ;;
+                      *)
+                          case "${#AFTER}" in
+                              40 | 64) deleted=yes ;;
+                          esac
+                          ;;
+                  esac
+                  if [ "$deleted" = yes ]; then
+                      echo "$REF was deleted by this push: no tag object to scan"
+                      exit 0
+                  fi
+                  # The pushed tag object chain (each message scanned; a tag
+                  # that names a blob or a tree is refused) and any commit the
+                  # tag brings that no branch has.  Not "$REF": for an
+                  # annotated tag, actions/checkout (fetch-depth 0) finds that
+                  # refs/tags/X is not github.sha and fetches it again as
+                  # +<commit>:refs/tags/X, so here it is a lightweight tag.
+                  # The pushed object is github.event.after, and the first,
+                  # all-tags fetch brought it in.
+                  case "$AFTER" in
+                      "" | *[!0-9a-f]*) AFTER=missing ;;
+                  esac
+                  case "${#AFTER}" in
+                      40 | 64) ;;
+                      *) AFTER=missing ;;
+                  esac
+                  if ! git cat-file -e "$AFTER" 2>/dev/null; then
+                      echo "the pushed object '$AFTER' of $REF is not in this clone" >&2
+                      exit 1
+                  fi
+                  if [ "$(git cat-file -t "$AFTER")" = tag ]; then
+                      python tools/leakscan.py --range "$AFTER" --exclude-remote origin
+                  else
+                      # A lightweight tag, or a payload that names the commit:
+                      # ask the remote what the ref is (a public repository,
+                      # so no credentials are needed).
+                      git fetch --no-tags --force origin "+$REF:refs/leakscan/tag"
+                      if [ "$(git cat-file -t refs/leakscan/tag)" = tag ]; then
+                          python tools/leakscan.py --range refs/leakscan/tag --exclude-remote origin
+                      fi
+                      python tools/leakscan.py --range "$AFTER" --exclude-remote origin
+                  fi
+                  ;;
+          esac
+
+      - name: Leak scan, whole tree
+        # Before the tests, so a stray artefact in the checkout fails the build
+        # instead of hiding behind a clean test run.  Vendored files are
+        # judged by the same approvals as the range, not by the tree's own
+        # manifest.
+        env:
+          APPROVED: ${{ steps.range.outputs.approved }}
+        run: |
+          set -eu
+          set -- --approved-only
+          for rev in $APPROVED; do
+              set -- "$@" --approved-from "$rev"
+          done
+          python tools/leakscan.py "$@"
+
+      - name: Unit tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          # The pinned, sha256-checked binary installed above: the pre-push
+          # hook test runs it for real (RealGitleaksHookTest).
+          LEAKSCAN_TEST_GITLEAKS: ${{ runner.temp }}/gitleaks
+        run: python -m unittest discover -s tests -v
+
+      - name: Leak scan again, after the tests
+        # The test suite must not leave anything behind in the tree.
+        env:
+          APPROVED: ${{ steps.range.outputs.approved }}
+        run: |
+          set -eu
+          set -- --approved-only
+          for rev in $APPROVED; do
+              set -- "$@" --approved-from "$rev"
+          done
+          python tools/leakscan.py "$@"

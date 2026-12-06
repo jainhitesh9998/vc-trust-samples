@@ -1,0 +1,24 @@
+#!/bin/sh
+# Pre-commit leak guard (S-01).
+#
+# Refuses a commit that would record key material, a key-store secret or a
+# holder secret.  Opt-in per clone, and bypassed by `git commit --no-verify`,
+# which is why CI scans every commit of every push as well:
+#
+#     git config core.hooksPath .githooks
+#
+# The scan needs Python 3.11+ with tools/requirements.txt installed, because
+# published certificates and CBOR are parsed.  If the documented virtualenv
+# exists it is used automatically; otherwise the interpreter is python3, and an
+# override can always be given explicitly:
+#
+#     LEAKSCAN_PYTHON=~/.venvs/vc-trust-samples/bin/python git commit
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+
+if [ -z "${LEAKSCAN_PYTHON:-}" ] && [ -x "$HOME/.venvs/vc-trust-samples/bin/python" ]; then
+    LEAKSCAN_PYTHON="$HOME/.venvs/vc-trust-samples/bin/python"
+fi
+
+exec "${LEAKSCAN_PYTHON:-python3}" "$root/tools/leakscan.py" --staged

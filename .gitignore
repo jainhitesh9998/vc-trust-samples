@@ -1,0 +1,34 @@
+# Ignored by git.  A tree scan skips these while they are untracked, except
+# under site/, which Pages uploads whatever git tracks (README, D-S01-17); one
+# added with `git add -f` is tracked and scanned like any other file.
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+*.log
+
+# Key stores, private keys and credential files.  Ignoring them keeps them out
+# of `git add -A`; the leak scan refuses them by name (case-insensitively) in
+# the index and in every pushed commit regardless, and in a tree scan once
+# tracked, under site/, or outside a git checkout.
+*.p12
+*.pfx
+*.pkcs12
+*.jks
+*.jceks
+*.keystore
+*.bks
+*.bcfks
+*.key
+*.p8
+*.pk8
+*.pkcs8
+*.ppk
+id_rsa
+id_dsa
+id_ecdsa
+id_ecdsa_sk
+id_ed25519
+id_ed25519_sk
+.env
+.env.*

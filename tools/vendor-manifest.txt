@@ -1,0 +1,37 @@
+# Vendored files under site/vendor/ that the leak scan checks with the narrow
+# rule set (README, "Decisions", D-S01-1).
+#
+# One line per file, in `sha256sum` format, so `shasum -a 256 -c` verifies it
+# from the repository root:
+#
+#     <sha256 of the file's bytes>  site/vendor/<path>
+#
+# A listed file whose bytes hash to the listed value is scanned with every
+# rule; five word and literal rules are narrowed for it and none is switched
+# off (VENDOR_NARROWED_RULES; VENDOR_OFF_RULES is empty): the private-key PEM
+# marker counts only with a BEGIN line and a base64 body after it, the
+# encrypted-key marker only with a Proc-Type header, a secret word only as the
+# name of a member or variable assigned a quoted value of six or more
+# characters, a quoted JWK private member only with a value that starts with
+# 16 base64url characters, and a key-sized loose JWK member not when its
+# value is all hex in a template literal.  The Certify secret property and
+# every other rule apply as they are: JWKs, seeds and secrets written as
+# code, PEM private-key blocks, DER key structures, key stores, COSE_Keys,
+# JWKs that parse as JSON, multicodec keys and everything decoded or inflated
+# from the file.  A file that is not listed, or whose bytes have changed, gets
+# every rule.  Paths outside site/vendor/, duplicates or a malformed line void
+# the whole manifest (finding vendor.manifest).
+#
+# A line counts only once it is published.  CI counts it once Pages has
+# deployed a commit whose history holds it: every Pages build and every
+# leak-scan and sweep run, for main, any other branch, a tag or a pull
+# request alike (D-S01-10).  Only the hooks read the remote's main, as this
+# clone last fetched it: the hooks count it once it is on the remote's main
+# (pre-push and pre-merge-commit), so a hook may pass a file that CI still
+# refuses.  So push the listing to main, wait for its Pages deployment, then
+# push the file.  Every published version of this file keeps approving the
+# bytes it named, so upgrade a library under a new versioned path and drop
+# the old line.
+#
+# S-04 adds its bundle here; a new or changed line is reviewed with the library
+# version it pins.

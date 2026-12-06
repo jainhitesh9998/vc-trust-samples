@@ -1,0 +1,119 @@
+; claim169-1: Inji Certify data-model profile for a national ID that uses the
+; MOSIP Claim 169 attribute vocabulary, as carried in an mso_mdoc namespace.
+;
+; Written by hand from the specification text (N-01, 2026-12-05); never
+; generated from Java. Notation: CDDL, RFC 8610. Tag 1004: RFC 8943.
+;
+; Normative source: MOSIP "169 - QR Code Specifications", version 1.2.1,
+; released 5 May 2026, section 3.1 ("CBOR Map Structure Overview", attribute
+; table and "Biometrics" tables). Pinned copy:
+;   https://github.com/Claim169/id-claim-169/blob/d4b13ad53d41a7abdcc05cbb1d4d5973f678412d/published-specs/169-qr-code-specification-1.2.1.md
+;   sha256 a91e56aa20f815fd46b4314ea3d7dfe048831130a692620c3ad41433d967ed47
+; Element names: the camelCase names of the canonical decode schema of the
+; Claim 169 reference decoder `claim169` 0.3.0 (idpass/claim-169,
+; schema/claim169.schema.json at tag v0.3.0); the specification itself
+; defines integer keys and English attribute names only (see README).
+;
+; This file describes the map {elementIdentifier: elementValue} of one
+; IssuerSignedItem per element in the profile namespace (ISO/IEC 18013-5
+; 8.3.2.1.2.2). Every rule below cites the Claim 169 key it carries, or says
+; "profile rule" where the restriction is ours and not Claim 169's (Claim 169
+; section 3.1: "All the fields here are optional").
+;
+; Keys 16 "Binary Image" and 17 "Binary Image Format" are not in the profile:
+; Claim 169 1.2.1 marks both "Deprecated - Use Object #62 instead", and the
+; owner dropped them on 2026-12-07 (N-01 finding F-N01-1, option (b); D-N2).
+; The map below is closed, so an element for either is refused like any
+; other unknown element; the face travels only in key 62.
+
+claim169-1-elements = {
+  ; ---- mandatory in the profile (profile rule) ----
+  "id" => c169-id,                                ; key 1
+  "language" => c169-language,                    ; key 3
+  "fullName" => c169-fullName,                    ; key 4
+  "dateOfBirth" => c169-dateOfBirth,              ; key 8 (encoding: profile rule, D-N29)
+  "countryOfIssuance" => c169-countryOfIssuance,  ; key 23
+  "face" => c169-face,                            ; key 62
+  "issuingAuthority" => profile-issuingAuthority, ; not Claim 169
+  ; ---- optional ----
+  ? "version" => c169-version,                    ; key 2
+  ? "firstName" => c169-firstName,                ; key 5
+  ? "middleName" => c169-middleName,              ; key 6
+  ? "lastName" => c169-lastName,                  ; key 7
+  ? "gender" => c169-gender,                      ; key 9
+  ? "address" => c169-address,                    ; key 10
+  ? "email" => c169-email,                        ; key 11
+  ? "phone" => c169-phone,                        ; key 12
+  ? "nationality" => c169-nationality,            ; key 13
+  ? "maritalStatus" => c169-maritalStatus,        ; key 14
+  ? "guardian" => c169-guardian,                  ; key 15
+  ? "locationCode" => c169-locationCode,          ; key 21
+  ? "legalStatus" => c169-legalStatus,            ; key 22
+  c169-secondary-name,                            ; keys 19 and 20
+}
+
+; Key 19 requires key 20 (profile rule: a secondary-language name is
+; meaningless without its language). Key 20 alone is allowed.
+c169-secondary-name = (
+  "secondaryFullName" => c169-secondaryFullName,  ; key 19
+  "secondaryLanguage" => c169-language            ; key 20
+  //
+  ? "secondaryLanguage" => c169-language          ; key 20
+)
+
+; ---- value types ----
+
+nonempty-tstr = tstr .ne ""
+
+c169-id = nonempty-tstr                 ; key 1 "Unique ID to indicate the PII data"
+c169-version = nonempty-tstr            ; key 2 "Version of the ID data"
+; key 3 / key 20: "Use the three-letter ISO 639-3 language code"
+c169-language = tstr .regexp "[a-z]{3}"
+c169-fullName = nonempty-tstr           ; key 4
+c169-firstName = nonempty-tstr          ; key 5
+c169-middleName = nonempty-tstr         ; key 6
+c169-lastName = nonempty-tstr           ; key 7
+; key 8: Claim 169 writes "YYYYMMDD" in the QR; the credential carries an
+; RFC 3339 full-date under tag 1004 (RFC 8943), as ISO/IEC 18013-5 does
+; (profile rule, D-N29). Calendar validity and "not in the future" are
+; checked by the formatter (N-08a), not by this schema.
+c169-dateOfBirth = #6.1004(tstr .regexp "[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])")
+; key 9: "1 - Male, 2 - Female, 3 - Others"
+c169-gender = &(male: 1, female: 2, others: 3)
+; key 10: "Address of the person, separator character \n"
+c169-address = nonempty-tstr
+c169-email = nonempty-tstr              ; key 11 (no format in Claim 169)
+; key 12: "Use E.123 international notation": a plus sign, the country
+; code, then digit groups separated by single spaces. (XSD regexp, RFC 8610
+; 3.8.3; "[+]" avoids a backslash escape inside the CDDL text string.)
+c169-phone = tstr .regexp "[+][1-9][0-9]*( [0-9]+)*"
+; key 13: Claim 169 allows a two-letter or a three-letter ISO 3166 code;
+; the profile takes ISO 3166-1 alpha-2 only (profile rule, D-N29).
+c169-nationality = iso3166-alpha2
+; key 14: "1 - Unmarried, 2 - Married, 3 - Divorced"
+c169-maritalStatus = &(unmarried: 1, married: 2, divorced: 3)
+c169-guardian = nonempty-tstr           ; key 15
+c169-secondaryFullName = nonempty-tstr  ; key 19
+c169-locationCode = nonempty-tstr       ; key 21 "Geo Location/Code" (no format)
+c169-legalStatus = nonempty-tstr        ; key 22 "Legal Status of the identity" (no code set)
+; key 23: Claim 169 gives no format; the profile takes ISO 3166-1 alpha-2
+; (profile rule, D-N29); the formatter also requires it to equal the
+; Document Signer subject C (N-08a).
+c169-countryOfIssuance = iso3166-alpha2
+iso3166-alpha2 = tstr .regexp "[A-Z]{2}"
+
+; key 62 "Face", type [Biometrics]: an array of biometric maps. Claim 169
+; uses integer sub-keys 0 Data, 1 Data format, 2 Data sub format, 3 Data
+; issuer; the credential uses the reference decoder's names. The profile
+; accepts only Data format 0 (Image) with Image sub-format 1 (JPEG)
+; (profile rule, D-N12).
+c169-face = [+ c169-face-entry]
+c169-face-entry = {
+  "data" => bstr,                       ; sub-key 0 "Biometrics binary data"
+  "format" => 0,                        ; sub-key 1: 0 = Image
+  "subFormat" => 1,                     ; sub-key 2: Image sub-format 1 = JPEG
+  ? "issuer" => nonempty-tstr,          ; sub-key 3 "Optional biometric data issuer"
+}
+
+; Not Claim 169: document metadata in the same namespace (doc 21 2.3.1).
+profile-issuingAuthority = nonempty-tstr

@@ -1,0 +1,156 @@
+name: pages
+
+# Publishes site/ to https://pki.loremipsum.co.in.
+#
+# Three jobs.  `deployed` reads the commit Pages last deployed
+# (tools/ci/pages-deployed.py, as checked out from main); it is the only job
+# that reads workflow runs and deployments.  `build` needs it, checks out the
+# full history, runs every guard itself and uploads site/ only if all of them
+# pass; it reads the repository contents and nothing else.  `deploy` needs
+# `build`, so a failed lookup or a failed or skipped scan means no
+# deployment, and it is the only job with Pages and OIDC permissions.  The
+# `github-pages` environment must be restricted to the main branch
+# (repository settings, README "Repository settings").
+#
+# Vendor-manifest listings count only from what Pages last deployed (README,
+# D-S01-1, D-S01-7, D-S01-11), on a push and on a manual run alike, for the
+# history scan and the tree scans: never from main before the push, which may
+# be a push every check refused, or one whose run this concurrency group
+# replaced before it ran.  If that history is ever lost, README "Pages
+# lockout" says how to recover.
+#
+# Every action is pinned by full commit SHA.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; never cancel a deployment in flight.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deployed:
+    name: the commit Pages last deployed
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    outputs:
+      deployed: ${{ steps.deployed.outputs.deployed }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: The commit Pages last deployed
+        # Every run approves vendor listings from what Pages last deployed,
+        # never from its own commit or main before the push
+        # (tools/ci/pages-deployed.py, tools/ci/push-range.sh --approved-from).
+        id: deployed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          deployed=$(python3 tools/ci/pages-deployed.py)
+          echo "last deployed: ${deployed:-nothing}"
+          echo "deployed=$deployed" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: scan and upload site/
+    needs: deployed
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the commit with its full history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: site/ is a real directory
+        # A symlinked or missing site/ would upload something the scan did not see.
+        run: test -d site && ! test -L site
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the leak guard's dependencies (hash-pinned wheels)
+        run: python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/requirements.txt
+
+      - name: gitleaks, the whole history and the checked-out tree
+        run: |
+          set -eu
+          sh tools/ci/install-gitleaks.sh "$RUNNER_TEMP"
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact --verbose --log-opts="$GITHUB_SHA" .
+          "$RUNNER_TEMP/gitleaks" dir --no-banner --redact --verbose .
+
+      - name: Leak scan, every commit in the history
+        # A vendor-manifest listing counts only from what Pages last deployed
+        # (README, D-S01-1); never from this run's commit, main before the
+        # push, or another branch.
+        env:
+          DEPLOYED: ${{ needs.deployed.outputs.deployed }}
+        run: |
+          set -eu
+          set -- --approved-only
+          for rev in $(sh tools/ci/push-range.sh --approved-from); do
+              set -- "$@" --approved-from "$rev"
+          done
+          python tools/leakscan.py --range "$GITHUB_SHA" "$@"
+
+      - name: Leak scan, whole tree (published files get the site/ format rules)
+        # The same approvals, not the checked-out tree's own manifest.
+        env:
+          DEPLOYED: ${{ needs.deployed.outputs.deployed }}
+        run: |
+          set -eu
+          set -- --approved-only
+          for rev in $(sh tools/ci/push-range.sh --approved-from); do
+              set -- "$@" --approved-from "$rev"
+          done
+          python tools/leakscan.py "$@"
+
+      - name: Leak scan, the published tree on its own
+        env:
+          DEPLOYED: ${{ needs.deployed.outputs.deployed }}
+        run: |
+          set -eu
+          set -- --approved-only
+          for rev in $(sh tools/ci/push-range.sh --approved-from); do
+              set -- "$@" --approved-from "$rev"
+          done
+          python tools/leakscan.py --tree site "$@"
+
+      - name: Upload site/ as the Pages artefact
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: site
+
+  deploy:
+    name: deploy
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

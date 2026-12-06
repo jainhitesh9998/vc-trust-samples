@@ -1,0 +1,39 @@
+#!/bin/sh
+# Pre-merge-commit leak guard (S-01).
+#
+# git does not run pre-commit for a merge commit, so this hook does the same
+# job for merges: it scans the merge result in the index, then every commit the
+# merge brings in (a key added and deleted on the other branch is still in
+# history).  git exports one GITHEAD_<oid> variable per merged head while this
+# hook runs; MERGE_HEAD is not written yet.  A fast-forward creates no merge
+# commit and runs no hook: the pre-push hook and CI cover that case.
+#
+# A vendor-manifest listing approves the merged commits only once it is
+# published: in the history of origin's main as this clone last saw it
+# (refs/remotes/origin/main), never in the merged commits themselves, on
+# another branch, on another remote's main (a scratch remote is not the
+# publication), or on HEAD's own side (--approved-only: HEAD may hold a
+# listing that was never pushed).  Without an origin/main nothing is
+# approved.  CI approves from what Pages last deployed instead; see the
+# pre-push hook and README D-S01-10 for why a hook may pass more.
+#
+# Opt-in per clone (git config core.hooksPath .githooks); bypassed by
+# `git merge --no-verify`.
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+
+if [ -z "${LEAKSCAN_PYTHON:-}" ] && [ -x "$HOME/.venvs/vc-trust-samples/bin/python" ]; then
+    LEAKSCAN_PYTHON="$HOME/.venvs/vc-trust-samples/bin/python"
+fi
+python="${LEAKSCAN_PYTHON:-python3}"
+
+"$python" "$root/tools/leakscan.py" --staged
+
+set -- --approved-only
+if published=$(git rev-parse -q --verify "refs/remotes/origin/main^{commit}" 2>/dev/null); then
+    set -- "$@" --approved-from "$published"
+fi
+for head in $(env | sed -n 's/^GITHEAD_\([0-9a-f]\{40,64\}\)=.*/\1/p'); do
+    "$python" "$root/tools/leakscan.py" --range "HEAD..$head" "$@"
+done

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>VC trust samples — TEST ONLY</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0 auto;
+    max-width: 44rem;
+    padding: 2rem 1.25rem 4rem;
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #1b1b1b;
+    background: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { color: #e8e8e8; background: #121212; }
+    code { background: #1e1e1e; }
+    .banner { background: #3a2a00; border-color: #7a5600; }
+  }
+  h1 { font-size: 1.5rem; margin: 0 0 0.25rem; }
+  .banner {
+    border: 1px solid #d9a300;
+    background: #fff6d6;
+    padding: 0.75rem 1rem;
+    border-radius: 6px;
+    margin: 1.5rem 0;
+    font-weight: 600;
+  }
+  ul { padding-left: 1.25rem; }
+  li { margin: 0.35rem 0; }
+  code { background: #f2f2f2; padding: 0.1em 0.35em; border-radius: 4px; font-size: 0.92em; }
+  footer { margin-top: 3rem; font-size: 0.85rem; opacity: 0.75; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<h1>VC trust samples</h1>
+<p>Public trust material and sample credentials for the Lorem Ipsum demo issuer.</p>
+
+<p class="banner">TEST ONLY. Nothing here is issued by MOSIP, by any government, or by any
+identity authority. The credentials are synthetic, the holders are fictional and the faces are
+procedurally drawn.</p>
+
+<h2>What will be published here</h2>
+<ul>
+  <li><a href="trust/">/trust/</a> — public certificates and CRLs (IACA, document signers, SD-JWT issuer CA and signer).</li>
+  <li><a href="credentials/">/credentials/</a> — sample credentials in each encoding, with their decoded forms.</li>
+  <li><a href="status/">/status/</a> — dated status-list snapshots, labelled with their expiry; never live status.</li>
+  <li><a href="vct/">/vct/</a> — SD-JWT VC Type Metadata, JSON Schema and CDDL.</li>
+  <li><a href="verify/">/verify/</a> — the static verifier page.</li>
+  <li><a href="results/">/results/</a> — the independent verification matrix.</li>
+  <li><a href="trust-list.json">/trust-list.json</a> — the trust list the verifier reads.</li>
+</ul>
+
+<p>Sections appear as the later work packages publish them; a link that 404s is not yet published.</p>
+
+<h2>What is never published</h2>
+<ul>
+  <li>Private keys of any kind, under any name or extension.</li>
+  <li>PKCS#12, JKS and other key stores.</li>
+  <li>Key-store secrets, credentials and holder secrets.</li>
+</ul>
+<p>Signing keys live only on the issuer host, outside every checkout. See the repository README
+for the custody rule and for the leak scan that enforces it.</p>
+
+<footer>
+  <p>Repository: <code>jainhitesh9998/vc-trust-samples</code>. Served from <code>site/</code> only.</p>
+</footer>
+</body>
+</html>
