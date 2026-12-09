@@ -81,7 +81,8 @@ jobs:
           python-version: "3.12"
 
       - name: Install the leak guard's dependencies (hash-pinned wheels)
-        run: python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/requirements.txt
+        run: |
+          python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/requirements.txt
 
       - name: Work out the range of commits to scan
         id: range
